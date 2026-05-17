@@ -1,0 +1,461 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>AR Benchmark</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600&family=Outfit:wght@200;300;400;700;800&display=swap" rel="stylesheet">
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+
+:root{
+  --bg:#07080f;
+  --card:rgba(255,255,255,0.035);
+  --border:rgba(255,255,255,0.07);
+  --border-hover:rgba(255,255,255,0.14);
+  --cy:#3ecfff;
+  --gr:#2dffb4;
+  --text:#dde0f0;
+  --muted:rgba(221,224,240,0.38);
+  --sans:'Space Grotesk',sans-serif;
+  --display:'Outfit',sans-serif;
+}
+
+html,body{
+  width:100%;min-height:100%;
+  background:var(--bg);
+  color:var(--text);
+  font-family:var(--sans);
+  -webkit-font-smoothing:antialiased;
+}
+
+/* subtle ambient glow only at top */
+body::before{
+  content:'';position:fixed;top:-120px;left:50%;transform:translateX(-50%);
+  width:700px;height:400px;border-radius:50%;
+  background:radial-gradient(ellipse,rgba(62,207,255,0.05) 0%,transparent 70%);
+  pointer-events:none;z-index:0;
+}
+
+.page{
+  position:relative;z-index:1;
+  min-height:100vh;
+  display:flex;flex-direction:column;align-items:center;
+  padding:clamp(56px,10vw,96px) clamp(20px,5vw,40px) 60px;
+  max-width:800px;margin:0 auto;
+}
+
+/* ── HEADER ── */
+.header{
+  text-align:center;
+  margin-bottom:clamp(48px,8vw,80px);
+  animation:up 0.6s cubic-bezier(.16,1,.3,1) both;
+}
+
+.eyebrow{
+  display:inline-block;
+  font-size:10px;letter-spacing:4px;text-transform:uppercase;
+  color:var(--muted);margin-bottom:20px;
+}
+
+h1{
+  font-family:var(--display);
+  font-size:clamp(40px,9vw,76px);
+  font-weight:800;
+  line-height:1.0;
+  letter-spacing:-3px;
+  margin-bottom:18px;
+  color:#fff;
+}
+h1 .accent{
+  color:transparent;
+  -webkit-text-stroke:1.5px rgba(62,207,255,0.5);
+  font-size: 7rem;
+}
+
+.subtitle{
+  font-size:13px;color:var(--muted);
+  line-height:1.9;max-width:400px;margin:0 auto;
+  font-weight:300;
+}
+
+/* ── DEVICE STRIP ── */
+.device-strip{
+  display:flex;gap:6px;flex-wrap:wrap;justify-content:center;
+  margin-top:24px;
+}
+.dbadge{
+  font-size:10px;letter-spacing:0.5px;
+  border:1px solid var(--border);
+  border-radius:4px;padding:3px 9px;color:var(--muted);
+  font-family:var(--sans);
+}
+.dbadge.ok{color:var(--gr);border-color:rgba(45,255,180,0.2);}
+.dbadge.hi{color:var(--cy);border-color:rgba(62,207,255,0.2);}
+
+/* ── CARDS ── */
+.modes{
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));
+  gap:16px;
+  width:100%;
+  animation:up 0.6s 0.1s cubic-bezier(.16,1,.3,1) both;
+}
+
+.mode-card{
+  position:relative;
+  border-radius:12px;
+  border:1px solid var(--border);
+  background:var(--card);
+  padding:clamp(24px,4vw,32px);
+  cursor:pointer;
+  transition:border-color 0.2s,transform 0.2s;
+  text-decoration:none;color:inherit;
+  display:flex;flex-direction:column;
+  -webkit-tap-highlight-color:transparent;
+  backdrop-filter:blur(8px);
+}
+.mode-card:hover{border-color:var(--border-hover);transform:translateY(-2px);}
+.mode-card:active{transform:translateY(0);}
+
+.dof-number{
+  font-family:var(--display);
+  font-size:clamp(44px,7vw,60px);
+  font-weight:800;line-height:1;
+  letter-spacing:-3px;
+  margin-bottom:16px;
+}
+.dof3 .dof-number{color:var(--gr);}
+.dof6 .dof-number{color:var(--cy);}
+
+.card-title{
+  font-size:14px;font-weight:600;
+  margin-bottom:8px;color:var(--text);
+  letter-spacing:-0.3px;
+}
+
+.card-desc{
+  font-size:12px;color:var(--muted);line-height:1.8;
+  margin-bottom:20px;flex:1;font-weight:300;
+}
+
+.card-specs{
+  display:flex;flex-wrap:wrap;gap:5px;margin-bottom:20px;
+}
+.spec-chip{
+  font-size:9px;letter-spacing:1px;text-transform:uppercase;
+  padding:3px 7px;border-radius:3px;
+  border:1px solid var(--border);color:var(--muted);
+}
+.dof3 .spec-chip.hi{border-color:rgba(45,255,180,0.25);color:var(--gr);}
+.dof6 .spec-chip.hi{border-color:rgba(62,207,255,0.25);color:var(--cy);}
+
+.card-cta{
+  display:flex;align-items:center;justify-content:space-between;
+  padding-top:16px;border-top:1px solid var(--border);
+}
+.cta-label{font-size:11px;letter-spacing:1.5px;text-transform:uppercase;color:var(--muted);}
+.cta-arrow{
+  font-size:13px;color:var(--muted);
+  transition:color 0.2s,transform 0.2s;
+}
+.dof3:hover .cta-arrow{color:var(--gr);transform:translateX(3px);}
+.dof6:hover .cta-arrow{color:var(--cy);transform:translateX(3px);}
+
+/* ── COMPARE ── */
+.compare{
+  width:100%;margin-top:clamp(32px,5vw,52px);
+  animation:up 0.6s 0.2s cubic-bezier(.16,1,.3,1) both;
+}
+.compare-label{
+  font-size:10px;letter-spacing:3px;text-transform:uppercase;
+  color:var(--muted);margin-bottom:12px;text-align:center;
+}
+.compare-grid{
+  border:1px solid var(--border);border-radius:10px;overflow:hidden;
+}
+.compare-row{
+  display:grid;grid-template-columns:1.4fr 1fr 1fr;
+  padding:9px 16px;
+  border-bottom:1px solid rgba(255,255,255,0.04);
+  font-size:10px;align-items:center;
+}
+.compare-row:last-child{border-bottom:none;}
+.compare-row.head{
+  background:rgba(255,255,255,0.025);
+  font-size:9px;letter-spacing:2px;text-transform:uppercase;color:var(--muted);
+  padding:8px 16px;
+}
+.compare-row .label{color:var(--muted);}
+.compare-row .v3{color:var(--gr);}
+.compare-row .v6{color:var(--cy);}
+
+/* ── FOOTER ── */
+footer{
+  margin-top:48px;
+  text-align:center;
+  animation:up 0.6s 0.3s cubic-bezier(.16,1,.3,1) both;
+}
+/* footer p{font-size:10px;color:rgba(255,255,255,0.16);letter-spacing:0.5px;line-height:2.2;} */
+footer a{color:rgba(255, 255, 255, 1.0);text-decoration:none;transition:color 0.2s;}
+footer a:hover{color:var(--cy);}
+
+@keyframes up{
+  from{opacity:0;transform:translateY(14px);}
+  to{opacity:1;transform:translateY(0);}
+}
+
+@media(max-width:480px){
+  .modes{grid-template-columns:1fr;}
+  .compare-row{grid-template-columns:1fr 1fr 1fr;font-size:9px;}
+}
+</style>
+</head>
+<body>
+<div class="page">
+
+  <header class="header">
+    <!-- <div class="eyebrow">AR</div> -->
+    <h1><span class="accent">ARLens</span><br>Inspect. Measure. Export.</h1>
+    <p class="subtitle">
+      Gyroscope 3DoF and WebXR 6DoF augmented reality
+    </p>
+    <div class="device-strip" id="deviceStrip">
+      <span class="dbadge" id="db-device">Detecting…</span>
+      <span class="dbadge" id="db-dpr">–</span>
+      <span class="dbadge" id="db-webxr">–</span>
+      <span class="dbadge" id="db-gyro">–</span>
+      <!-- <span class="dbadge" id="db-bat">–</span> -->
+    </div>
+  </header>
+
+  <section class="modes">
+
+    <a class="mode-card dof3" href="3dof.html" id="card3">
+      <div class="dof-number">3DoF</div>
+      <div class="card-title">Camera + Gyroscope</div>
+      <div class="card-desc">
+        Orientation tracking via device gyroscope and live camera feed.
+        No WebXR dependency — runs on any browser with gyro access.
+      </div>
+      <div class="card-specs">
+        <span class="spec-chip hi">Gyro Orientation</span>
+        <span class="spec-chip hi">Live Camera</span>
+        <span class="spec-chip">No WebXR</span>
+        <span class="spec-chip">Universal</span>
+      </div>
+      <div class="card-cta">
+        <span class="cta-label">Launch 3DoF</span>
+        <span class="cta-arrow">→</span>
+      </div>
+    </a>
+
+    <a class="mode-card dof6" href="6dof.html" id="card6">
+      <div class="dof-number">6DoF</div>
+      <div class="card-title">WebXR Full Tracking</div>
+      <div class="card-desc">
+        Full positional + rotational tracking via WebXR API.
+        Requires Chrome on Android or Safari 16+ on iOS.
+      </div>
+      <div class="card-specs">
+        <span class="spec-chip hi">Positional</span>
+        <span class="spec-chip hi">Pose Confidence</span>
+        <span class="spec-chip">WebXR Required</span>
+        <span class="spec-chip">Stress Testing</span>
+      </div>
+      <div class="card-cta">
+        <span class="cta-label">Launch 6DoF</span>
+        <span class="cta-arrow">→</span>
+      </div>
+    </a>
+
+  </section>
+
+  <section class="compare">
+    <div class="compare-label">Mode Comparison</div>
+    <div class="compare-grid">
+      <div class="compare-row head">
+        <span>Metric</span><span>3DoF</span><span>6DoF</span>
+      </div>
+      <div class="compare-row">
+        <span class="label">Tracking type</span>
+        <span class="v3">Orientation only</span>
+        <span class="v6">Position + rotation</span>
+      </div>
+      <div class="compare-row">
+        <span class="label">Hardware req.</span>
+        <span class="v3">Gyroscope + camera</span>
+        <span class="v6">ARCore / ARKit</span>
+      </div>
+      <div class="compare-row">
+        <span class="label">Browser support</span>
+        <span class="v3">Universal</span>
+        <span class="v6">Chrome Android / Safari 16+</span>
+      </div>
+      <div class="compare-row">
+        <span class="label">Export format</span>
+        <span class="v3">CSV + JSON</span>
+        <span class="v6">CSV + JSON</span>
+      </div>
+      <div class="compare-row">
+        <span class="label">Pose confidence</span>
+        <span class="v3">N/A (gyro only)</span>
+        <span class="v6">Measured (0–100%)</span>
+      </div>
+      <div class="compare-row">
+        <span class="label">Noise floor</span>
+        <span class="v3">Measured (°/s)</span>
+        <span class="v6">N/A</span>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    <p>
+      <!-- Open-source · Runs in-browser · No server · No tracking<br> -->
+      <a href="https://github.com/unnati-shree" id="ghLink">View on GitHub</a>
+    </p>
+  </footer>
+
+</div>
+
+<script>
+(function(){
+  var ua = navigator.userAgent;
+
+  var model = 'Unknown Device';
+  if(/iPhone/.test(ua)) model = 'iPhone';
+  else if(/iPad/.test(ua)) model = 'iPad';
+  else if(/Android/.test(ua)){
+    var m = ua.match(/;\s*([^;)]+)\sBuild/);
+    model = m ? m[1].trim() : 'Android';
+  } else if(/Macintosh/.test(ua)) model = 'macOS';
+  else if(/Windows/.test(ua)) model = 'Windows';
+  else if(/Linux/.test(ua)) model = 'Linux';
+
+  document.getElementById('db-device').textContent = model;
+  document.getElementById('db-dpr').textContent = window.devicePixelRatio.toFixed(1) + 'x DPR';
+  document.getElementById('db-dpr').className = 'dbadge ok';
+
+  if(navigator.xr){
+    navigator.xr.isSessionSupported('immersive-ar').then(function(s){
+      var el = document.getElementById('db-webxr');
+      el.textContent = s ? 'WebXR AR ✓' : 'WebXR: no AR';
+      el.className = 'dbadge ' + (s ? 'ok' : '');
+    }).catch(function(){
+      document.getElementById('db-webxr').textContent = 'WebXR unavailable';
+    });
+  } else {
+    document.getElementById('db-webxr').textContent = 'No WebXR';
+  }
+
+  var gyroEl = document.getElementById('db-gyro');
+  gyroEl.textContent = 'Gyro: checking…';
+  var gyroDetected = false;
+  function onOri(e){
+    if(!gyroDetected && e.alpha !== null){
+      gyroDetected = true;
+      gyroEl.textContent = 'Gyro ✓';
+      gyroEl.className = 'dbadge ok';
+    }
+    window.removeEventListener('deviceorientation', onOri);
+  }
+  window.addEventListener('deviceorientation', onOri);
+  setTimeout(function(){
+    if(!gyroDetected){ gyroEl.textContent = 'No Gyro'; }
+  }, 1500);
+
+  if(navigator.getBattery){
+    navigator.getBattery().then(function(b){
+      var el = document.getElementById('db-bat');
+      el.textContent = (b.level*100).toFixed(0) + '% bat';
+      el.className = 'dbadge ' + (b.level > 0.2 ? 'ok' : '');
+    });
+  } else {
+    document.getElementById('db-bat').textContent = 'Battery N/A';
+  }
+})();
+</script>
+<canvas id="cursor-fx" style="position:fixed;top:0;left:0;width:100%;height:100%;pointer-events:none;z-index:9999;"></canvas>
+<script>
+(function(){
+  const canvas = document.getElementById('cursor-fx');
+  const ctx = canvas.getContext('2d');
+  const CY = '#3ecfff', GR = '#2dffb4';
+  let W, H, mouse = {x:-999,y:-999}, particles = [], trail = [];
+  const TRAIL = 28;
+  let smooth = {x:-999,y:-999};
+
+  function resize(){
+    W = canvas.width = window.innerWidth;
+    H = canvas.height = window.innerHeight;
+  }
+
+  class Particle {
+    constructor(x,y){
+      this.x=x; this.y=y;
+      const a=Math.random()*Math.PI*2, s=0.4+Math.random()*1.2;
+      this.vx=Math.cos(a)*s; this.vy=Math.sin(a)*s;
+      this.life=1; this.decay=0.018+Math.random()*0.018;
+      this.size=1.2+Math.random()*2.2;
+      this.color=Math.random()>0.5?CY:GR;
+    }
+    update(){ this.x+=this.vx; this.y+=this.vy; this.vy+=0.02; this.life-=this.decay; }
+    draw(){
+      ctx.save(); ctx.globalAlpha=Math.max(0,this.life)*0.7;
+      ctx.beginPath(); ctx.arc(this.x,this.y,this.size,0,Math.PI*2);
+      ctx.fillStyle=this.color; ctx.fill(); ctx.restore();
+    }
+  }
+
+  function loop(){
+    ctx.clearRect(0,0,W,H);
+    smooth.x+=(mouse.x-smooth.x)*0.12;
+    smooth.y+=(mouse.y-smooth.y)*0.12;
+
+    if(mouse.x>0){
+      trail.push({x:smooth.x,y:smooth.y});
+      if(trail.length>TRAIL) trail.shift();
+      if(Math.random()<0.35) particles.push(new Particle(smooth.x,smooth.y));
+
+      const g=ctx.createRadialGradient(smooth.x,smooth.y,0,smooth.x,smooth.y,80);
+      g.addColorStop(0,'rgba(62,207,255,0.07)');
+      g.addColorStop(0.5,'rgba(45,255,180,0.03)');
+      g.addColorStop(1,'transparent');
+      ctx.beginPath(); ctx.arc(smooth.x,smooth.y,80,0,Math.PI*2);
+      ctx.fillStyle=g; ctx.fill();
+
+      if(trail.length>2){
+        for(let i=1;i<trail.length;i++){
+          const t=i/trail.length;
+          ctx.beginPath(); ctx.moveTo(trail[i-1].x,trail[i-1].y);
+          ctx.lineTo(trail[i].x,trail[i].y);
+          ctx.strokeStyle=t>0.5?CY:GR;
+          ctx.globalAlpha=t*0.4; ctx.lineWidth=t*1.8;
+          ctx.lineCap='round'; ctx.stroke(); ctx.globalAlpha=1;
+        }
+      }
+
+      ctx.save();
+      ctx.beginPath(); ctx.arc(smooth.x,smooth.y,14,0,Math.PI*2);
+      ctx.strokeStyle=CY; ctx.globalAlpha=0.5; ctx.lineWidth=1; ctx.stroke();
+      ctx.beginPath(); ctx.arc(smooth.x,smooth.y,3,0,Math.PI*2);
+      ctx.fillStyle=GR; ctx.globalAlpha=0.85; ctx.fill();
+      ctx.restore();
+    }
+
+    particles=particles.filter(p=>p.life>0);
+    particles.forEach(p=>{p.update();p.draw();});
+    requestAnimationFrame(loop);
+  }
+
+  resize();
+  window.addEventListener('resize', resize);
+  window.addEventListener('mousemove', e=>{mouse.x=e.clientX;mouse.y=e.clientY;});
+  window.addEventListener('mouseleave', ()=>{mouse.x=-999;trail=[];});
+  loop();
+})();
+</script>
+</body>
+</html>

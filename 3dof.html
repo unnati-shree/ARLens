@@ -1,0 +1,854 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>3DoF AR · Camera + Gyroscope</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600&family=Outfit:wght@200;300;700;800&display=swap" rel="stylesheet">
+<style>
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600&display=swap');
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --glass:rgba(8,8,16,0.72);--glass-b:rgba(255,255,255,0.07);
+  --accent:#2dffb4;--cy:#3ecfff;--gr:#2dffb4;--wn:#ff7755;--gd:#ffd700;
+  --muted:rgba(255,255,255,0.38);
+  --font:'DM Sans',system-ui,sans-serif;
+  --mono:'Space Grotesk',monospace;
+}
+html,body{width:100%;height:100%;overflow:hidden;background:#000}
+#video{position:fixed;inset:0;width:100%;height:100%;object-fit:cover;z-index:0}
+#c{position:fixed;inset:0;width:100%;height:100%;z-index:1;pointer-events:none}
+#tl{position:fixed;inset:0;z-index:5;cursor:crosshair}
+#reticle{position:fixed;left:50%;top:52%;transform:translate(-50%,-50%);z-index:6;pointer-events:none}
+.ring{animation:pulse 2.4s ease-in-out infinite;transform-origin:center}
+@keyframes pulse{0%,100%{opacity:.65}50%{opacity:.15}}
+@keyframes fadeIn{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:none}}
+
+#backbtn{
+  position:fixed;top:14px;left:14px;z-index:20;
+  width:34px;height:34px;border-radius:8px;
+  background:rgba(8,8,16,.8);border:1px solid rgba(255,255,255,.1);
+  color:rgba(255,255,255,.5);font-size:15px;cursor:pointer;
+  display:flex;align-items:center;justify-content:center;
+  backdrop-filter:blur(12px);transition:border-color .2s,color .2s;
+  text-decoration:none;
+}
+#backbtn:hover{border-color:var(--gr);color:var(--gr);}
+
+#topbar{
+  position:fixed;top:0;left:0;right:0;z-index:10;
+  padding:10px 56px 8px 56px;
+  background:linear-gradient(to bottom,rgba(0,0,0,0.55),transparent);
+  display:flex;align-items:center;gap:5px;flex-wrap:wrap;
+}
+.badge{
+  display:flex;align-items:center;gap:4px;
+  background:rgba(8,8,16,0.65);border:1px solid rgba(255,255,255,.08);
+  border-radius:5px;padding:3px 9px;backdrop-filter:blur(10px);
+  font-size:10px;color:var(--muted);white-space:nowrap;font-family:var(--mono);
+}
+.badge.hi{border-color:rgba(62,207,255,.25);color:var(--cy)}
+.badge.ok{border-color:rgba(45,255,180,.25);color:var(--gr)}
+.badge.warn{border-color:rgba(255,119,85,.25);color:var(--wn)}
+#dot{width:5px;height:5px;border-radius:50%;background:#ff4040;flex-shrink:0;transition:background .4s}
+#dot.ok{background:#2dffb4}#dot.part{background:#ffb040}
+#benchbtn{
+  background:rgba(45,255,180,.06);border:1px solid rgba(45,255,180,.2);
+  border-radius:5px;padding:3px 9px;font-size:10px;color:var(--gr);
+  font-family:var(--mono);cursor:pointer;backdrop-filter:blur(10px);
+}
+#benchbtn.active{background:rgba(255,215,0,.08);border-color:rgba(255,215,0,.25);color:var(--gd)}
+
+#benchPanel{
+  position:fixed;top:62px;left:12px;z-index:20;
+  background:rgba(4,5,14,0.96);border:1px solid rgba(45,255,180,.12);
+  border-radius:8px;padding:12px 14px;font-family:var(--mono);
+  font-size:9px;color:rgba(255,255,255,.3);line-height:2.1;
+  backdrop-filter:blur(14px);min-width:220px;display:none;
+  animation:fadeIn .2s ease;max-height:calc(100vh - 100px);overflow-y:auto;
+}
+#benchPanel h4{color:var(--gr);font-size:9px;letter-spacing:.12em;margin-bottom:6px;font-weight:500;text-transform:uppercase;}
+#benchPanel .sep{color:rgba(255,255,255,.08);display:block;margin:3px 0;}
+.bv{color:var(--cy)}.bg{color:var(--gr)}.bw{color:var(--wn)}.bgd{color:var(--gd)}
+
+#picker{
+  position:fixed;top:50%;right:12px;transform:translateY(-50%);
+  z-index:10;display:flex;flex-direction:column;gap:8px;
+}
+.pb{
+  width:48px;height:48px;background:rgba(8,8,16,0.65);
+  border:1px solid rgba(255,255,255,.08);border-radius:10px;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  gap:2px;cursor:pointer;backdrop-filter:blur(12px);
+  transition:border-color .2s,background .2s;-webkit-tap-highlight-color:transparent;
+}
+.pb.on{border-color:var(--gr);background:rgba(45,255,180,.07);}
+.pb .ic{font-size:18px}.pb .lb{font-size:8px;color:var(--muted);font-family:var(--mono);}
+.pb.on .lb{color:var(--gr);}
+
+#toolbar{
+  position:fixed;bottom:0;left:0;right:0;z-index:10;
+  padding:12px 14px clamp(22px,5vh,32px);
+  background:linear-gradient(to top,rgba(0,0,0,0.7),transparent);
+  display:flex;align-items:center;gap:8px;font-family:var(--font);
+}
+#hint{flex:1;font-size:11px;color:var(--muted);line-height:1.65;}
+#placebtn{
+  background:var(--gr);color:#04120c;border:none;border-radius:24px;
+  padding:10px 20px;font-size:12px;font-weight:600;font-family:var(--font);
+  cursor:pointer;white-space:nowrap;-webkit-tap-highlight-color:transparent;
+  transition:opacity .15s;
+}
+#placebtn:active{opacity:.75}
+#clearbtn{
+  background:rgba(8,8,16,0.65);border:1px solid rgba(255,255,255,.08);color:var(--muted);
+  border-radius:24px;padding:10px 13px;font-size:11px;font-family:var(--font);
+  cursor:pointer;backdrop-filter:blur(10px);
+}
+
+#init{
+  position:fixed;inset:0;z-index:50;background:#07080f;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  padding:40px clamp(20px,6vw,40px);font-family:var(--font);
+}
+.init-tag{
+  font-size:10px;letter-spacing:3px;text-transform:uppercase;color:var(--gr);
+  margin-bottom:18px;font-family:var(--mono);
+}
+#init h1{
+  font-family:'Outfit',sans-serif;
+  font-size:clamp(32px,9vw,52px);font-weight:800;color:#fff;
+  letter-spacing:-2px;line-height:1.05;text-align:center;margin-bottom:8px;
+}
+#init h1 em{font-style:normal;color:var(--gr);}
+#init p{
+  font-size:12px;color:var(--muted);text-align:center;
+  line-height:1.8;max-width:290px;margin-bottom:28px;font-weight:300;
+}
+.spec-row{display:flex;gap:24px;margin-bottom:28px;flex-wrap:wrap;justify-content:center;}
+.spec{text-align:center;min-width:60px;}
+.spec-val{font-size:22px;font-weight:600;color:var(--cy);font-family:var(--mono);}
+.spec-lbl{font-size:9px;color:var(--muted);letter-spacing:1.5px;text-transform:uppercase;margin-top:3px;}
+#gobtn{
+  background:var(--gr);color:#04120c;border:none;border-radius:28px;
+  padding:13px 40px;font-size:13px;font-weight:600;font-family:var(--font);
+  cursor:pointer;transition:opacity .15s;
+}
+#gobtn:active{opacity:.85}
+#warn{
+  display:none;position:fixed;top:62px;left:50%;transform:translateX(-50%);
+  z-index:10;background:rgba(255,180,0,.08);border:1px solid rgba(255,180,0,.25);
+  border-radius:7px;padding:7px 14px;font-size:10px;color:#ffb040;
+  font-family:var(--mono);backdrop-filter:blur(8px);
+  text-align:center;max-width:270px;white-space:nowrap;
+}
+
+#toast{
+  position:fixed;bottom:96px;left:50%;transform:translateX(-50%);
+  z-index:20;background:rgba(4,5,14,.94);border:1px solid rgba(45,255,180,.2);
+  border-radius:6px;padding:6px 14px;font-family:var(--mono);
+  font-size:10px;color:var(--gr);display:none;white-space:nowrap;
+  animation:fadeIn .2s ease;
+}
+
+#summaryModal{
+  position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);
+  background:rgba(4,5,14,.98);border:1px solid rgba(45,255,180,.15);
+  border-radius:10px;padding:18px 22px;max-width:min(90vw,380px);
+  display:none;z-index:100;max-height:85vh;overflow-y:auto;
+  font-family:var(--mono);font-size:9.5px;animation:fadeIn .2s ease;
+}
+#summaryModal h3{color:var(--gr);font-size:10px;letter-spacing:2px;margin-bottom:12px;text-transform:uppercase;}
+.sr{display:flex;justify-content:space-between;padding:4px 0;border-bottom:1px solid rgba(255,255,255,.04);}
+.sk{color:rgba(255,255,255,.3)}.sv{color:var(--cy);}
+.sv.g{color:var(--gr)}.sv.w{color:var(--wn)}
+#summaryModal .modal-close{
+  margin-top:12px;width:100%;padding:9px;border:1px solid rgba(45,255,180,.25);
+  background:transparent;color:var(--gr);font-family:inherit;font-size:10px;
+  cursor:pointer;border-radius:5px;
+}
+
+.panel-btn{
+  margin-top:5px;width:100%;padding:6px 10px;border-radius:4px;
+  font-family:var(--mono);font-size:9px;cursor:pointer;border:1px solid;
+}
+
+@media(max-width:380px){
+  #topbar{padding:8px 48px 6px 48px;gap:3px;}
+  .badge{font-size:9px;padding:3px 7px;}
+}
+</style>
+</head>
+<body>
+<video id="video" autoplay playsinline muted></video>
+<canvas id="c"></canvas>
+<div id="tl"></div>
+
+<a id="backbtn" href="index.html" title="Back">←</a>
+
+<div id="reticle">
+  <svg width="40" height="40" viewBox="0 0 44 44">
+    <circle class="ring" cx="22" cy="22" r="18" fill="none" stroke="rgba(45,255,180,.55)" stroke-width="1.2" stroke-dasharray="5 4"/>
+    <circle cx="22" cy="22" r="2.2" fill="#2dffb4" opacity=".8"/>
+    <line x1="22" y1="7" x2="22" y2="12" stroke="#2dffb4" stroke-width="1.2" opacity=".4"/>
+    <line x1="22" y1="32" x2="22" y2="37" stroke="#2dffb4" stroke-width="1.2" opacity=".4"/>
+    <line x1="7" y1="22" x2="12" y2="22" stroke="#2dffb4" stroke-width="1.2" opacity=".4"/>
+    <line x1="32" y1="22" x2="37" y2="22" stroke="#2dffb4" stroke-width="1.2" opacity=".4"/>
+  </svg>
+</div>
+
+<div id="topbar">
+  <div class="badge"><div id="dot"></div><span id="lbl">Waiting…</span></div>
+  <div class="badge hi" id="fpsbadge">-- fps</div>
+  <div class="badge" id="ftbadge">-- ms</div>
+  <div class="badge" id="jitterbadge">σ -- ms</div>
+  <div class="badge" id="dropbadge">0 dropped</div>
+  <button id="benchbtn">Bench</button>
+</div>
+
+<div id="benchPanel">
+  <h4>3DoF · Live Metrics</h4>
+  FPS: <span class="bv" id="bfps">–</span> &nbsp;(min <span id="bfpsmin">–</span> / max <span id="bfpsmax">–</span>)<br>
+  Frame time: <span class="bv" id="bft">–</span> ms &nbsp; p95: <span class="bgd" id="bp95">–</span> ms<br>
+  Jitter σ: <span class="bv" id="bjit">–</span> ms &nbsp;(CV: <span id="bcv">–</span>%)<br>
+  Dropped (&gt;33ms): <span class="bw" id="bdrop">0</span> (<span id="bdroprate">0</span>%)<br>
+  Thermal events: <span id="btherm" class="bv">0</span><br>
+  <span class="sep">──────────────────</span>
+  Gyro: <span id="bgyro" class="bw">NO</span> &nbsp; DoF: <span id="bdof" class="bv">–</span><br>
+  Noise floor: <span id="bnoise" class="bv">–</span> °/s<br>
+  Gyro latency: <span id="blatency" class="bv">–</span> ms<br>
+  Tracking: <span class="bv" id="btrk">–</span><br>
+  <span class="sep">──────────────────</span>
+  Session: <span class="bv" id="bsess">0</span>s &nbsp; Anchors: <span class="bv" id="banch">0</span><br>
+  Battery: <span class="bv" id="bbat">–</span> &nbsp; drain: <span class="bw" id="bbdrain">–</span>%<br>
+  JS Heap: <span class="bv" id="bheap">–</span> MB<br>
+  Frames logged: <span class="bg" id="brows">0</span> &nbsp; Trials: <span id="btrials">0</span><br>
+  <button class="panel-btn" style="border-color:rgba(255,215,0,.2);color:var(--gd);background:rgba(255,215,0,.06)" onclick="showSummary()">Session Summary</button>
+  <button class="panel-btn" style="border-color:rgba(45,255,180,.2);color:var(--gr);background:rgba(45,255,180,.06)" onclick="exportCSV()">Export CSV + JSON</button>
+  <button class="panel-btn" id="recbtn" style="border-color:rgba(62,207,255,.18);color:var(--cy);background:rgba(62,207,255,.04)" onclick="toggleRecord()">⏺ Record Trial</button>
+  <button class="panel-btn" style="border-color:rgba(255,80,80,.15);color:#ff8080;background:rgba(255,80,80,.03)" onclick="resetBench()">↺ Reset Session</button>
+</div>
+
+<div id="picker">
+  <button class="pb on" data-t="sofa"><span class="ic">🛋️</span><span class="lb">Sofa</span></button>
+  <button class="pb" data-t="chair"><span class="ic">🪑</span><span class="lb">Chair</span></button>
+  <button class="pb" data-t="table"><span class="ic">🪵</span><span class="lb">Table</span></button>
+  <button class="pb" data-t="lamp"><span class="ic">💡</span><span class="lb">Lamp</span></button>
+</div>
+
+<div id="toolbar">
+  <div id="hint">Aim at floor · Tap to place<br>Pinch to scale · Drag to rotate</div>
+  <button id="clearbtn">Clear</button>
+  <button id="placebtn">Place Here</button>
+</div>
+
+<div id="warn">📱 No gyroscope — drag to look around.</div>
+<div id="toast"></div>
+
+<div id="summaryModal">
+  <h3>Session Summary</h3>
+  <div id="summary-content"></div>
+  <button class="modal-close" onclick="document.getElementById('summaryModal').style.display='none'">Close</button>
+</div>
+
+<div id="init">
+  <div class="init-tag">3DoF · Gyroscope + Camera</div>
+  <h1>Furniture AR<br><em>without WebXR</em></h1>
+  <div class="spec-row">
+    <div class="spec"><div class="spec-val" id="spec-gyro">?</div><div class="spec-lbl">Gyro DoF</div></div>
+    <div class="spec"><div class="spec-val" id="spec-dpr" style="color:#2dffb4">?</div><div class="spec-lbl">Pixel Ratio</div></div>
+    <div class="spec"><div class="spec-val" id="spec-bat" style="color:#ffd700">?</div><div class="spec-lbl">Battery</div></div>
+  </div>
+  <p>Gyroscope orientation tracking without WebXR. Works on any device with a gyroscope and camera.</p>
+  <button id="gobtn">Start Camera + Gyro</button>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.155.0/build/three.min.js"></script>
+<script src="ar-export.js"></script>
+<script>
+window.addEventListener('load', function() {
+'use strict';
+
+// ── DEVICE FINGERPRINT ──
+var DEVICE = (function(){
+  var ua = navigator.userAgent;
+  var model = 'unknown';
+  if(/Moto G32/i.test(ua)) model = 'Motorola_G32';
+  else if(/iPhone/.test(ua)){var m=ua.match(/CPU iPhone OS ([\d_]+)/);model='iPhone_iOS'+(m?m[1].replace(/_/g,'.'):'');}
+  else if(/Android/.test(ua)){var m2=ua.match(/;\s*([^;)]+)\sBuild/);model=m2?m2[1].trim().replace(/\s+/g,'_'):'Android';}
+  else if(/Macintosh/.test(ua)) model=/Safari/.test(ua)&&!/Chrome/.test(ua)?'MacBook_Safari':'MacBook_Chrome';
+  else if(/Linux/.test(ua)) model='Linux_Chrome';
+  return {
+    model:model, ua:ua,
+    browser: /Chrome\/(\d+)/.test(ua)?'Chrome_'+ua.match(/Chrome\/(\d+)/)[1]:/Version\/([\d.]+).*Safari/.test(ua)?'Safari_'+ua.match(/Version\/([\d.]+)/)[1]:'Unknown',
+    os: /Android/.test(ua)?'Android':/iPhone|iPad/.test(ua)?'iOS':/Mac/.test(ua)?'macOS':/Linux/.test(ua)?'Linux':'Unknown',
+    screen: screen.width+'x'+screen.height, dpr: window.devicePixelRatio,
+    sessionId: 'S3DOF_'+Date.now(), startISO: new Date().toISOString(),
+    platform: '3DoF-Camera-Gyro',
+  };
+})();
+
+document.getElementById('spec-dpr').textContent = DEVICE.dpr+'x';
+if(navigator.getBattery){
+  navigator.getBattery().then(function(b){
+    document.getElementById('spec-bat').textContent=(b.level*100).toFixed(0)+'%';
+  });
+}
+
+// ── RENDERER ──
+var canvas = document.getElementById('c');
+
+// Fix: explicit canvas size must match CSS; disable preserveDrawingBuffer not needed but ensure alpha compositing works
+var renderer = new THREE.WebGLRenderer({
+  canvas: canvas,
+  alpha: true,
+  antialias: window.devicePixelRatio < 2,
+  logarithmicDepthBuffer: true,
+  premultipliedAlpha: false   // FIX: prevents dark fringe / blending artifacts over video
+});
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setClearColor(0x000000, 0);  // FIX: fully transparent clear so video shows through
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.1;
+// FIX: correct color space assignment for Three.js r155
+if(THREE.SRGBColorSpace !== undefined) {
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+} else {
+  renderer.outputEncoding = 3001; // sRGBEncoding fallback
+}
+
+// ── SCENE ──
+var scene = new THREE.Scene();
+var camera = new THREE.PerspectiveCamera(70, window.innerWidth/window.innerHeight, 0.01, 30);
+camera.position.set(0, 1.6, 0);
+
+// FIX: set initial look direction to slightly downward so floor is visible
+camera.rotation.order = 'YXZ';
+camera.rotation.x = -0.25; // tilt down ~14° so placed objects on floor are in view
+
+// Environment map
+var pmrem = new THREE.PMREMGenerator(renderer);
+pmrem.compileEquirectangularShader();
+var envC = document.createElement('canvas'); envC.width=256; envC.height=128;
+var ec = envC.getContext('2d');
+var gr = ec.createLinearGradient(0,0,0,128);
+gr.addColorStop(0,'#ffe8c0'); gr.addColorStop(0.45,'#f0ead8'); gr.addColorStop(1,'#1a120a');
+ec.fillStyle=gr; ec.fillRect(0,0,256,128);
+var envT = new THREE.CanvasTexture(envC);
+envT.mapping = THREE.EquirectangularReflectionMapping;
+scene.environment = pmrem.fromEquirectangular(envT).texture;
+envT.dispose(); pmrem.dispose();
+
+// FIX: stronger lighting so materials are clearly visible over transparent background
+scene.add(new THREE.HemisphereLight(0xffffff, 0x443322, 1.2));
+var sun = new THREE.DirectionalLight(0xfff8f0, 2.8);
+sun.position.set(4, 9, 5);
+sun.castShadow = true;
+sun.shadow.mapSize.width = sun.shadow.mapSize.height = 2048;
+sun.shadow.camera.left = -5; sun.shadow.camera.right = 5;
+sun.shadow.camera.top = 5; sun.shadow.camera.bottom = -5;
+sun.shadow.bias = -0.0008; sun.shadow.normalBias = 0.02;
+scene.add(sun);
+var fill1 = new THREE.DirectionalLight(0xd0e8ff, 0.7);
+fill1.position.set(-5, 3, 2); scene.add(fill1);
+var fill2 = new THREE.DirectionalLight(0xfff0d0, 0.5);
+fill2.position.set(0, 2, -6); scene.add(fill2);
+// FIX: add ambient so no part of furniture goes completely black against video
+var ambient = new THREE.AmbientLight(0xffffff, 0.4);
+scene.add(ambient);
+
+// FIX: shadow floor — use MeshStandardMaterial with transparency so it only shows shadows
+var floorMesh = new THREE.Mesh(
+  new THREE.PlaneGeometry(14, 14),
+  new THREE.ShadowMaterial({opacity: 0.25, transparent: true})
+);
+floorMesh.rotation.x = -Math.PI/2;
+floorMesh.position.y = 0.001;
+floorMesh.receiveShadow = true;
+scene.add(floorMesh);
+
+// ── MATERIALS ──
+function mat(c,r,m,e){return new THREE.MeshStandardMaterial({color:c,roughness:r,metalness:m,envMapIntensity:e||1});}
+function fabric(c){return mat(c,0.88,0.00,0.35);}
+function wood(c){return mat(c||0x3d2810,0.38,0.02,0.70);}
+function metal(c){return mat(c||0x888888,0.18,0.92,1.20);}
+function leather(c){return mat(c,0.55,0.04,0.50);}
+function emissive(c,e){return new THREE.MeshStandardMaterial({color:c,roughness:.6,metalness:0,emissive:e,emissiveIntensity:.5,transparent:true,opacity:.82,side:THREE.DoubleSide});}
+function box(w,h,d,m,x,y,z){var ms=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);ms.position.set(x||0,y||0,z||0);return ms;}
+function cyl(r0,r1,h,m,x,y,z){var ms=new THREE.Mesh(new THREE.CylinderGeometry(r0,r1,h,14),m);ms.position.set(x||0,y||0,z||0);return ms;}
+function shadows(g){g.traverse(function(c){if(c.isMesh){c.castShadow=true;c.receiveShadow=true;}});return g;}
+
+// ── FURNITURE ──
+function buildSofa(){
+  var g=new THREE.Group();var f1=fabric(0x8a7060),f2=fabric(0x6e5a50),wd=wood(0x1e0e06);
+  g.add(box(1.92,.16,.88,f2,0,.08,0));g.add(box(1.76,.10,.72,f2,0,.21,.04));
+  for(var i=0;i<3;i++){var sc=box(.54,.13,.64,i%2?f2:f1,-.60+i*.60,.345,.06);sc.scale.y=.94;g.add(sc);}
+  g.add(box(1.92,.64,.13,f2,0,.62,-.40));
+  for(var j=0;j<3;j++){var bc=box(.52,.46,.11,j%2?f2:f1,-.60+j*.60,.63,-.345);bc.scale.set(.96,.93,1.0);g.add(bc);}
+  [-.87,.87].forEach(function(ax){g.add(box(.16,.42,.86,f1,ax,.45,.01));g.add(box(.145,.05,.76,f2,ax,.665,.01));});
+  [[-.80,-.38],[.80,-.38],[-.80,.38],[.80,.38]].forEach(function(p){g.add(cyl(.030,.025,.14,wd,p[0],.07,p[1]));});
+  return shadows(g);
+}
+function buildChair(){
+  var g=new THREE.Group();var f=leather(0x3a4a5a),fd=leather(0x2e3d4d),m=metal(0x606060);
+  g.add(box(.62,.09,.60,fd,0,.43,0));var sc=box(.56,.11,.54,f,0,.525,.01);sc.scale.y=.90;g.add(sc);
+  g.add(box(.60,.10,.09,fd,0,.86,-.27));var bc=box(.52,.50,.09,f,0,.84,-.245);bc.scale.y=.95;g.add(bc);
+  g.add(box(.30,.18,.09,f,0,1.11,-.265));
+  var lg=new THREE.CylinderGeometry(.018,.015,.45,8);
+  [[-.24,-.23],[.24,-.23],[-.24,.23],[.24,.23]].forEach(function(p){
+    var l=new THREE.Mesh(lg,m);l.position.set(p[0],.225,p[1]);l.rotation.x=p[1]*.10;l.rotation.z=-p[0]*.10;g.add(l);
+    g.add(cyl(.024,.024,.012,m,p[0],.006,p[1]));
+  });
+  return shadows(g);
+}
+function buildTable(){
+  var g=new THREE.Group();var tw=wood(0x5c3d1e),lw=wood(0x3a2410),mw=metal(0x7a6040);
+  g.add(box(1.15,.045,.62,tw,0,.42,0));g.add(box(1.17,.022,.032,mw,0,.41,-.31));g.add(box(1.17,.022,.032,mw,0,.41,.31));
+  g.add(box(.032,.022,.62,mw,-.575,.41,0));g.add(box(.032,.022,.62,mw,.575,.41,0));
+  g.add(box(.92,.030,.50,wood(0x4a2f18),0,.22,0));
+  [[-.49,-.26],[.49,-.26],[-.49,.26],[.49,.26]].forEach(function(p){
+    g.add(box(.055,.395,.055,lw,p[0],.20,p[1]));g.add(cyl(.032,.032,.016,mw,p[0],.008,p[1]));
+  });
+  return shadows(g);
+}
+function buildLamp(){
+  var g=new THREE.Group();var m=metal(0x8a7040),md=metal(0x2a2218),sh=emissive(0xfff4d0,0xfff0a0);
+  g.add(cyl(.22,.22,.04,md,0,.02,0));g.add(cyl(.018,.018,.85,m,0,.465,0));
+  var jt=new THREE.Mesh(new THREE.SphereGeometry(.032,10,10),m);jt.position.set(0,.9,0);g.add(jt);
+  var arm=cyl(.014,.014,.38,m,.14,1.0,0);arm.rotation.z=-.35;g.add(arm);
+  var shade=new THREE.Mesh(new THREE.ConeGeometry(.22,.28,32,1,true),sh);shade.position.set(.265,1.10,0);shade.rotation.z=Math.PI;g.add(shade);
+  var rg=new THREE.TorusGeometry(.222,.007,8,32);
+  [[.265,.964],[.265,1.23]].forEach(function(p){var r=new THREE.Mesh(rg,m);r.position.set(p[0],p[1],0);r.rotation.y=Math.PI/2;g.add(r);});
+  var bl=new THREE.PointLight(0xfff0a0,1.2,3.5,2);bl.position.set(.265,1.08,0);bl.castShadow=true;bl.shadow.mapSize.width=bl.shadow.mapSize.height=512;g.add(bl);
+  return shadows(g);
+}
+var BUILDERS={sofa:buildSofa,chair:buildChair,table:buildTable,lamp:buildLamp};
+
+// ── GYROSCOPE ──
+var _q0=new THREE.Quaternion(),_q1=new THREE.Quaternion(-Math.SQRT1_2,0,0,Math.SQRT1_2);
+var _zee=new THREE.Vector3(0,0,1),_eu=new THREE.Euler(),_tq=new THREE.Quaternion();
+var ori={a:0,b:90,g:0},hasGyro=false,gyroEventCount=0;
+var gyroNoiseSamples=[],lastGyroA=0,lastGyroTime=0,gyroLatencies=[];
+
+function scrAngle(){return((window.screen.orientation?window.screen.orientation.angle:(window.orientation||0))*Math.PI/180);}
+
+window.addEventListener('deviceorientation',function(e){
+  if(e.alpha==null)return;
+  var now=performance.now();
+  if(!hasGyro){hasGyro=true;document.getElementById('spec-gyro').textContent='3DoF';}
+  gyroEventCount++;
+  if(lastGyroTime&&gyroEventCount>20){
+    var dt=now-lastGyroTime;
+    if(dt>0){var dA=Math.abs(e.alpha-lastGyroA);if(dA>180)dA=360-dA;gyroNoiseSamples.push(dA/dt*1000);if(gyroNoiseSamples.length>50)gyroNoiseSamples.shift();}
+    gyroLatencies.push(now-lastGyroTime);if(gyroLatencies.length>50)gyroLatencies.shift();
+  }
+  lastGyroA=e.alpha;lastGyroTime=now;ori.a=e.alpha;ori.b=e.beta;ori.g=e.gamma;
+},true);
+
+function applyOri(){
+  if(!hasGyro)return;
+  _eu.set(THREE.MathUtils.degToRad(ori.b),THREE.MathUtils.degToRad(ori.a),THREE.MathUtils.degToRad(-ori.g),'YXZ');
+  _tq.setFromEuler(_eu);_tq.multiply(_q1);_q0.setFromAxisAngle(_zee,-scrAngle());_tq.multiply(_q0);
+  camera.quaternion.slerp(_tq,0.88);
+}
+
+// FIX: drag fallback — mouse and touch for non-gyro devices
+var drag=false,lmx=0,lmy=0,yaw=0,pitch=-0.25; // FIX: init pitch matches camera initial tilt
+document.getElementById('tl').addEventListener('mousedown',function(e){drag=true;lmx=e.clientX;lmy=e.clientY;});
+window.addEventListener('mousemove',function(e){
+  if(!drag||hasGyro)return;
+  yaw-=(e.clientX-lmx)*.003;
+  pitch-=(e.clientY-lmy)*.003;
+  pitch=Math.max(-1.1,Math.min(.25,pitch));
+  lmx=e.clientX;lmy=e.clientY;
+  _eu.set(pitch,yaw,0,'YXZ');
+  camera.quaternion.setFromEuler(_eu);
+});
+window.addEventListener('mouseup',function(){drag=false;});
+
+// ── PLACEMENT ──
+var rc=new THREE.Raycaster(),gPlane=new THREE.Plane(new THREE.Vector3(0,1,0),0);
+var _hp=new THREE.Vector3(),_ndc=new THREE.Vector2();
+var placed=[],selType='sofa';
+
+// FIX: completely rewritten place() to reliably put objects in front of camera
+function place(nx,ny){
+  _ndc.set(nx,ny);
+  rc.setFromCamera(_ndc,camera);
+
+  var pos;
+  var hit = rc.ray.intersectPlane(gPlane,_hp);
+
+  if(hit && _hp.distanceTo(camera.position) < 8.0 && _hp.distanceTo(camera.position) > 0.3){
+    // Valid floor hit
+    pos = _hp.clone();
+  } else {
+    // FIX: fallback — project forward from camera onto y=0 plane at a fixed distance
+    var fwd = new THREE.Vector3(0,0,-1).applyQuaternion(camera.quaternion);
+    // Project to floor level (y=0) by extending ray until y=0
+    if(Math.abs(fwd.y) > 0.01){
+      var t = (0 - camera.position.y) / fwd.y;
+      if(t > 0.3 && t < 8){
+        pos = camera.position.clone().addScaledVector(fwd, t);
+      }
+    }
+    if(!pos){
+      // Last resort: place directly in front on ground
+      var flatFwd = new THREE.Vector3(fwd.x, 0, fwd.z).normalize();
+      if(flatFwd.lengthSq() < 0.001) flatFwd.set(0,0,-1);
+      pos = camera.position.clone().addScaledVector(flatFwd, 2.0);
+      pos.y = 0;
+    }
+  }
+
+  var yRot = Math.atan2(camera.position.x-pos.x, camera.position.z-pos.z);
+  var mesh = BUILDERS[selType]();
+  mesh.position.copy(pos);
+  mesh.rotation.y = yRot;
+  mesh.userData={type:selType,placedAt:Date.now(),anchorId:'A'+(placed.length+1),wx:pos.x.toFixed(3),wz:pos.z.toFixed(3)};
+  scene.add(mesh);
+  placed.push(mesh);
+  B.totalAnchors++;
+  B.anchorLog.push({id:mesh.userData.anchorId,type:selType,ts:Date.now(),wx:pos.x.toFixed(3),wz:pos.z.toFixed(3),session_sec:B.startTime?((Date.now()-B.startTime)/1e3).toFixed(1):0});
+
+  // Pop-in animation
+  mesh.scale.setScalar(0.001);
+  var t0=performance.now();
+  (function an(){
+    var t=Math.min((performance.now()-t0)/340,1);
+    var e=1-Math.pow(1-t,3)*(1+2.4*(1-t));
+    mesh.scale.setScalar(Math.max(e,0.001));
+    if(t<1)requestAnimationFrame(an);
+  })();
+
+  toast('Placed '+selType+' #'+placed.length);
+}
+
+// ── TOUCH / GESTURE ──
+var lDist=null,lAng=null,lTx=null,lTy=null,seqIsGesture=false;
+
+document.getElementById('tl').addEventListener('touchstart',function(e){
+  if(e.touches.length===1){lTx=e.touches[0].clientX;lTy=e.touches[0].clientY;seqIsGesture=false;}
+  if(e.touches.length===2){
+    seqIsGesture=true;
+    var a=e.touches[0],b=e.touches[1];
+    lDist=Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY);
+    lAng=Math.atan2(a.clientY-b.clientY,a.clientX-b.clientX);
+  }
+},{passive:true});
+
+document.getElementById('tl').addEventListener('touchmove',function(e){
+  e.preventDefault();
+  if(e.touches.length===2){
+    seqIsGesture=true;
+    var last=placed[placed.length-1];if(!last)return;
+    var a=e.touches[0],b=e.touches[1];
+    var d=Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY);
+    var ag=Math.atan2(a.clientY-b.clientY,a.clientX-b.clientX);
+    if(lDist){last.scale.multiplyScalar(d/lDist);last.scale.clampScalar(.2,4);}
+    if(lAng!=null)last.rotation.y+=ag-lAng;
+    lDist=d;lAng=ag;
+  } else if(e.touches.length===1&&lTx!==null){
+    var dx=e.touches[0].clientX-lTx,dy=e.touches[0].clientY-lTy;
+    if(!seqIsGesture&&Math.abs(dx)+Math.abs(dy)>8)seqIsGesture=true;
+    if(seqIsGesture){
+      var last2=placed[placed.length-1];
+      if(last2&&hasGyro){
+        last2.rotation.y+=dx*.012;
+      } else if(!hasGyro){
+        yaw-=dx*.003;
+        pitch-=dy*.003;
+        pitch=Math.max(-1.1,Math.min(.25,pitch));
+        _eu.set(pitch,yaw,0,'YXZ');
+        camera.quaternion.setFromEuler(_eu);
+      }
+    }
+    lTx=e.touches[0].clientX;lTy=e.touches[0].clientY;
+  }
+},{passive:false});
+
+document.getElementById('tl').addEventListener('touchend',function(e){
+  if(e.touches.length!==0)return;
+  if(!seqIsGesture){
+    var t=e.changedTouches[0];
+    // FIX: only fire if not in the right-side picker zone (last 70px)
+    if(t&&t.clientX<=window.innerWidth-70){
+      place((t.clientX/window.innerWidth)*2-1,-(t.clientY/window.innerHeight)*2+1);
+    }
+  }
+  seqIsGesture=false;lDist=null;lAng=null;lTx=null;lTy=null;
+},{passive:true});
+
+document.getElementById('tl').addEventListener('click',function(e){
+  if(e.clientX>window.innerWidth-70)return;
+  place((e.clientX/window.innerWidth)*2-1,-(e.clientY/window.innerHeight)*2+1);
+});
+
+document.getElementById('placebtn').addEventListener('click',function(){
+  place(0,-0.1);  // FIX: slightly below center to hit floor more reliably
+});
+
+document.getElementById('clearbtn').addEventListener('click',function(){
+  placed.forEach(function(m){
+    m.traverse(function(c){if(c.isMesh){c.geometry.dispose();if(Array.isArray(c.material))c.material.forEach(function(mt){mt.dispose();});else c.material.dispose();}});
+    scene.remove(m);
+  });
+  placed.length=0;B.totalAnchors=0;B.anchorLog=[];
+  toast('Cleared');
+});
+
+document.querySelectorAll('.pb').forEach(function(btn){
+  btn.addEventListener('click',function(e){
+    e.stopPropagation();
+    selType=btn.dataset.t;
+    document.querySelectorAll('.pb').forEach(function(b){b.classList.remove('on');});
+    btn.classList.add('on');
+  });
+});
+
+// ── BENCHMARK ENGINE ──
+var B={
+  frames:[],trialFrames:null,sessionId:DEVICE.sessionId,trialId:0,startTime:null,
+  totalAnchors:0,dropped:0,anchorLog:[],battery:null,batteryStart:null,
+  prevF:performance.now(),ftWindow:[],ftP95:[],fpsMin:Infinity,fpsMax:0,
+  thermalEvents:0,lastFPS:60,
+};
+if(navigator.getBattery){navigator.getBattery().then(function(bat){B.battery=bat;B.batteryStart=bat.level;});}
+
+function mean(a){return a.length?a.reduce(function(s,v){return s+v;},0)/a.length:0;}
+function stdDev(a){var m=mean(a);return Math.sqrt(a.reduce(function(s,v){return s+(v-m)*(v-m);},0)/a.length);}
+function p95(a){var s=[].concat(a).sort(function(a,b){return a-b;});return s[Math.floor(s.length*.95)]||0;}
+
+function makeFrameRow(fps,ft){
+  return {
+    session_id:B.sessionId,trial_id:B.trialId,platform:DEVICE.platform,
+    device:DEVICE.model,browser:DEVICE.browser,os:DEVICE.os,
+    screen:DEVICE.screen,dpr:DEVICE.dpr,
+    light_cond:new URLSearchParams(location.search).get('light')||'unknown',
+    ts_unix_ms:Date.now(),
+    session_sec:B.startTime?((Date.now()-B.startTime)/1e3).toFixed(2):0,
+    fps:fps.toFixed(2),frame_time_ms:ft.toFixed(2),
+    jitter_sigma_ms:stdDev(B.ftWindow).toFixed(3),
+    p95_frame_time_ms:p95(B.ftP95).toFixed(2),
+    dropped_frames_total:B.dropped,
+    dropped_rate_pct:(B.frames.length>0?(B.dropped/B.frames.length*100):0).toFixed(2),
+    thermal_events:B.thermalEvents,
+    tracking_dof:hasGyro?'3DoF_orientation':'0DoF_drag',
+    gyro_active:hasGyro?1:0,
+    gyro_alpha:hasGyro?ori.a.toFixed(2):'',gyro_beta:hasGyro?ori.b.toFixed(2):'',gyro_gamma:hasGyro?ori.g.toFixed(2):'',
+    gyro_noise_floor_deg_s:mean(gyroNoiseSamples).toFixed(4),
+    gyro_event_latency_ms:mean(gyroLatencies).toFixed(2),
+    gyro_events_total:gyroEventCount,
+    anchors_count:placed.length,
+    battery_pct:B.battery?(B.battery.level*100).toFixed(1):'',
+    battery_drain_pct:B.battery&&B.batteryStart!==null?((B.batteryStart-B.battery.level)*100).toFixed(2):'',
+    js_heap_mb:performance.memory?(performance.memory.usedJSHeapSize/1048576).toFixed(2):'',
+    pixel_ratio:renderer.getPixelRatio(),shadow_map:'PCFSoft_2048',three_revision:THREE.REVISION,
+  };
+}
+
+var benchPanelVisible=false;
+function toggleBench(){
+  benchPanelVisible=!benchPanelVisible;
+  document.getElementById('benchPanel').style.display=benchPanelVisible?'block':'none';
+  var btn=document.getElementById('benchbtn');
+  btn.classList.toggle('active',benchPanelVisible);
+  btn.textContent=benchPanelVisible?'Hide':'Bench';
+}
+
+var recActive=false;
+function toggleRecord(){
+  var btn=document.getElementById('recbtn');
+  if(!recActive){
+    recActive=true;B.trialId++;B.trialFrames=[];
+    btn.textContent='⏹ Stop Recording';btn.style.borderColor='rgba(255,119,85,.3)';btn.style.color='var(--wn)';
+    toast('Trial '+B.trialId+' recording…');
+  } else {
+    recActive=false;if(B.trialFrames&&B.trialFrames.length)B.frames=B.frames.concat(B.trialFrames);
+    B.trialFrames=null;btn.textContent='⏺ Record Trial';btn.style.borderColor='rgba(62,207,255,.18)';btn.style.color='var(--cy)';
+    toast('Trial '+B.trialId+' saved');
+  }
+  document.getElementById('btrials').textContent=B.trialId;
+}
+
+function toast(msg){
+  var el=document.getElementById('toast');el.textContent=msg;el.style.display='block';
+  clearTimeout(toast._t);toast._t=setTimeout(function(){el.style.display='none';},2500);
+}
+
+function showSummary(){
+  var allF=B.trialFrames?B.frames.concat(B.trialFrames):B.frames;
+  if(!allF.length){toast('No data yet');return;}
+  var fpsa=allF.map(function(f){return parseFloat(f.fps);});
+  var fta=allF.map(function(f){return parseFloat(f.frame_time_ms);});
+  var ja=allF.map(function(f){return parseFloat(f.jitter_sigma_ms);});
+  var ga=allF.map(function(f){return parseFloat(f.gyro_noise_floor_deg_s)||0;});
+  var dur=B.startTime?((Date.now()-B.startTime)/60000).toFixed(1):0;
+  var rows=[
+    ['Device',DEVICE.model,''],['Browser',DEVICE.browser,''],['OS',DEVICE.os,''],
+    ['Screen',DEVICE.screen+' @'+DEVICE.dpr+'x',''],['Duration',dur+' min',''],
+    ['Tracking',hasGyro?'3DoF Gyroscope':'Drag Fallback',''],
+    ['— Performance —','',''],
+    ['Mean FPS',mean(fpsa).toFixed(2),mean(fpsa)>50?'g':mean(fpsa)<30?'w':''],
+    ['FPS Min / Max',B.fpsMin.toFixed(1)+' / '+B.fpsMax.toFixed(1),''],
+    ['Mean Frame Time',mean(fta).toFixed(2)+' ms',''],
+    ['p95 Frame Time',p95(fta).toFixed(2)+' ms',p95(fta)>33?'w':'g'],
+    ['Mean Jitter σ',mean(ja).toFixed(3)+' ms',mean(ja)<2?'g':mean(ja)>5?'w':''],
+    ['Dropped Frames',B.dropped,B.dropped>10?'w':'g'],
+    ['Thermal Events',B.thermalEvents,B.thermalEvents>3?'w':'g'],
+    ['— Gyroscope —','',''],
+    ['Gyro Available',hasGyro?'Yes':'No',''],['Gyro Events',gyroEventCount,''],
+    ['Noise Floor',ga.length?mean(ga).toFixed(4)+' °/s':'N/A',''],
+    ['Event Latency',gyroLatencies.length?mean(gyroLatencies).toFixed(2)+' ms':'N/A',''],
+    ['— System —','',''],
+    ['Battery Drain',B.battery&&B.batteryStart!==null?((B.batteryStart-B.battery.level)*100).toFixed(2)+'%':'N/A',''],
+    ['JS Heap',performance.memory?(performance.memory.usedJSHeapSize/1048576).toFixed(1)+' MB':'N/A',''],
+    ['Anchors Placed',B.totalAnchors,''],['Total Frames',allF.length,''],['Trials',B.trialId,''],
+  ];
+  var html=rows.map(function(r){
+    if(r[0].startsWith('—'))return'<div style="font-size:9px;color:rgba(255,255,255,.18);padding:5px 0 2px;letter-spacing:1px">'+r[0]+'</div>';
+    return'<div class="sr"><span class="sk">'+r[0]+'</span><span class="sv '+r[2]+'">'+r[1]+'</span></div>';
+  }).join('');
+  document.getElementById('summary-content').innerHTML=html;
+  document.getElementById('summaryModal').style.display='block';
+}
+
+function exportCSV(){
+  var allF=B.trialFrames?B.frames.concat(B.trialFrames):B.frames;
+  if(!allF.length){toast('No data — run for a few seconds first');return;}
+  var fpsa=allF.map(function(f){return parseFloat(f.fps);});
+  var fta=allF.map(function(f){return parseFloat(f.frame_time_ms);});
+  var summary={
+    benchmark_version:'2.0.0',platform:'3DoF-Camera-Gyro',device:DEVICE,
+    session_id:B.sessionId,start_iso:DEVICE.startISO,
+    duration_sec:B.startTime?((Date.now()-B.startTime)/1e3).toFixed(1):0,
+    tracking:{dof:hasGyro?3:0,type:hasGyro?'orientation_gyroscope':'drag_fallback',gyro_events:gyroEventCount},
+    performance:{mean_fps:mean(fpsa).toFixed(2),fps_min:B.fpsMin.toFixed(1),fps_max:B.fpsMax.toFixed(1),mean_frame_time_ms:mean(fta).toFixed(2),p95_ms:p95(fta).toFixed(2),dropped_frames:B.dropped,thermal_events:B.thermalEvents},
+    system:{battery_drain_pct:B.battery&&B.batteryStart!=null?((B.batteryStart-B.battery.level)*100).toFixed(2):'N/A',js_heap_mb:performance.memory?(performance.memory.usedJSHeapSize/1048576).toFixed(1):'N/A'},
+    ar:{anchors_placed:B.totalAnchors,trials:B.trialId,total_frame_samples:allF.length},
+    anchors:B.anchorLog,
+  };
+  if(typeof ARExport !== 'undefined'){
+    ARExport.exportFiles([
+      {name:'3dof_frames_'+B.sessionId+'.csv', content:ARExport.toCSV(allF), mime:'text/csv'},
+      {name:'3dof_summary_'+B.sessionId+'.json', content:JSON.stringify(summary,null,2), mime:'application/json'},
+    ], '3DoF Benchmark Export — '+DEVICE.sessionId, function(err){
+      if(err) toast('Export error: '+err.message);
+      else toast('Exported '+allF.length+' rows + JSON');
+    });
+  } else {
+    toast('ar-export.js not found');
+  }
+}
+
+function resetBench(){
+  B.frames=[];B.trialFrames=null;B.dropped=0;B.totalAnchors=0;B.anchorLog=[];
+  B.sessionId='S3DOF_'+Date.now();B.startTime=Date.now();B.trialId=0;
+  B.thermalEvents=0;B.fpsMin=Infinity;B.fpsMax=0;
+  B.batteryStart=B.battery?B.battery.level:null;
+  recActive=false;
+  document.getElementById('brows').textContent='0';
+  document.getElementById('btrials').textContent='0';
+  toast('Session reset');
+}
+
+// ── RENDER LOOP ──
+var running=false,fc=0,lt=performance.now(),prevF=performance.now(),totalFrames=0;
+
+function loop(){
+  if(!running)return;
+  requestAnimationFrame(loop);
+  var now=performance.now();
+  var ft=now-prevF;prevF=now;totalFrames++;
+  if(ft>33)B.dropped++;
+  var currentFPS=1000/ft;
+  if(totalFrames>60&&B.lastFPS>20&&currentFPS<B.lastFPS*.82)B.thermalEvents++;
+  B.lastFPS=currentFPS;
+  if(currentFPS>B.fpsMax)B.fpsMax=currentFPS;
+  if(currentFPS<B.fpsMin&&currentFPS>1)B.fpsMin=currentFPS;
+  B.ftWindow.push(ft);if(B.ftWindow.length>90)B.ftWindow.shift();
+  B.ftP95.push(ft);if(B.ftP95.length>300)B.ftP95.shift();
+
+  applyOri();
+  renderer.render(scene,camera);
+  fc++;
+
+  if(now-lt>=700){
+    var fps=fc/((now-lt)/1e3);
+    var jitter=stdDev(B.ftWindow);var p95val=p95(B.ftP95);var cv=mean(B.ftWindow)>0?jitter/mean(B.ftWindow)*100:0;
+    document.getElementById('fpsbadge').textContent=fps.toFixed(0)+' fps';
+    document.getElementById('fpsbadge').className='badge '+(fps>50?'ok':fps<30?'warn':'hi');
+    document.getElementById('ftbadge').textContent=ft.toFixed(1)+' ms';
+    document.getElementById('jitterbadge').textContent='σ '+jitter.toFixed(2)+' ms';
+    document.getElementById('dropbadge').textContent=B.dropped+' dropped';
+    document.getElementById('dot').className=hasGyro?'ok':'part';
+    document.getElementById('lbl').textContent=hasGyro?'Gyro 3DoF':'Drag mode';
+    if(benchPanelVisible){
+      document.getElementById('bfps').textContent=fps.toFixed(1);
+      document.getElementById('bfpsmin').textContent=B.fpsMin<Infinity?B.fpsMin.toFixed(1):'–';
+      document.getElementById('bfpsmax').textContent=B.fpsMax.toFixed(1);
+      document.getElementById('bft').textContent=ft.toFixed(1);document.getElementById('bp95').textContent=p95val.toFixed(1);
+      document.getElementById('bjit').textContent=jitter.toFixed(2);document.getElementById('bcv').textContent=cv.toFixed(1);
+      document.getElementById('bdrop').textContent=B.dropped;document.getElementById('bdroprate').textContent=(totalFrames>0?(B.dropped/totalFrames*100):0).toFixed(1);
+      document.getElementById('btherm').textContent=B.thermalEvents;document.getElementById('btherm').className=B.thermalEvents>3?'bw':'bv';
+      document.getElementById('bgyro').textContent=hasGyro?'YES':'NO';document.getElementById('bgyro').className=hasGyro?'bg':'bw';
+      document.getElementById('bdof').textContent=hasGyro?'3 (rot)':'0 (drag)';
+      document.getElementById('bnoise').textContent=gyroNoiseSamples.length?mean(gyroNoiseSamples).toFixed(4):'–';
+      document.getElementById('blatency').textContent=gyroLatencies.length?mean(gyroLatencies).toFixed(1):'–';
+      document.getElementById('btrk').textContent=hasGyro?'GYRO_3DOF':'DRAG_FALLBACK';
+      document.getElementById('bsess').textContent=B.startTime?((Date.now()-B.startTime)/1e3).toFixed(0):0;
+      document.getElementById('banch').textContent=placed.length;
+      document.getElementById('brows').textContent=B.frames.length+(B.trialFrames?B.trialFrames.length:0);
+      document.getElementById('bbat').textContent=B.battery?(B.battery.level*100).toFixed(0)+'%':'N/A';
+      document.getElementById('bbdrain').textContent=B.battery&&B.batteryStart!=null?((B.batteryStart-B.battery.level)*100).toFixed(2):'N/A';
+      document.getElementById('bheap').textContent=performance.memory?(performance.memory.usedJSHeapSize/1048576).toFixed(1):'N/A';
+    }
+    var row=makeFrameRow(fps,ft);
+    if(recActive&&B.trialFrames!==null)B.trialFrames.push(row);
+    else if(!recActive)B.frames.push(row);
+    fc=0;lt=now;
+  }
+}
+
+window.addEventListener('resize',function(){
+  camera.aspect=window.innerWidth/window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth,window.innerHeight);
+});
+
+// ── INIT ──
+document.getElementById('gobtn').addEventListener('click',async function(){
+  if(typeof DeviceMotionEvent!=='undefined'&&typeof DeviceMotionEvent.requestPermission==='function'){
+    try{await DeviceMotionEvent.requestPermission();}catch(_){}
+  }
+  try{
+    var stream=await navigator.mediaDevices.getUserMedia({
+      video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720},frameRate:{ideal:60}},
+      audio:false
+    });
+    var v=document.getElementById('video');
+    v.srcObject=stream;
+    await v.play();
+  }catch(err){
+    alert('Camera error: '+err.message+'\n\nNeeds HTTPS or localhost.');
+    return;
+  }
+  document.getElementById('init').style.display='none';
+  setTimeout(function(){if(!hasGyro)document.getElementById('warn').style.display='block';},1800);
+  B.startTime=Date.now();
+  running=true;
+  loop();
+  toast(DEVICE.model+' · '+DEVICE.browser);
+});
+
+document.getElementById('benchbtn').addEventListener('click',toggleBench);
+window.toggleBench=toggleBench;window.exportCSV=exportCSV;
+window.resetBench=resetBench;window.showSummary=showSummary;window.toggleRecord=toggleRecord;
+});
+</script>
+</body>
+</html>
