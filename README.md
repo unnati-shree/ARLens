@@ -8,7 +8,22 @@ ARLens is a dual-mode AR benchmarking tool. Run **3DoF mode** on any smartphone 
 
 ## Table of Contents
 
-
+- [ARLens — Inspect. Measure. Export.](#arlens--inspect-measure-export)
+  - [Table of Contents](#table-of-contents)
+  - [Live Demo](#live-demo)
+  - [Local Development](#local-development)
+    - [Step 1 — Install dependencies](#step-1--install-dependencies)
+    - [Step 2 — Serve the project locally](#step-2--serve-the-project-locally)
+    - [Step 3 — Open an ngrok tunnel](#step-3--open-an-ngrok-tunnel)
+    - [Step 4 — Open on your phone](#step-4--open-on-your-phone)
+  - [What It Measures](#what-it-measures)
+    - [Performance Metrics (both modes)](#performance-metrics-both-modes)
+    - [3DoF-specific](#3dof-specific)
+    - [6DoF-specific](#6dof-specific)
+  - [Project Structure](#project-structure)
+  - [Export Format](#export-format)
+    - [Frame CSV (`3dof_frames_<session_id>.csv` / `6dof_frames_<session_id>.csv`)](#frame-csv-3dof_frames_session_idcsv--6dof_frames_session_idcsv)
+    - [Summary JSON (`*_summary_<session_id>.json`)](#summary-json-_summary_session_idjson)
 
 
 ---
